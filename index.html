@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <base target="_top">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        body {
+            background-color: #f8f9fa;
+        }
+        .card-icon {
+            font-size: 3rem;
+            opacity: 0.3;
+        }
+        .card-body {
+            position: relative;
+            z-index: 2;
+        }
+        .card-value {
+            font-size: 2.5rem;
+            font-weight: bold;
+        }
+        .progress-bar {
+             background-color: #0d6efd;
+        }
+    </style>
+</head>
+<body>
+    <div class="container py-4">
+        <header class="pb-3 mb-4 border-bottom d-flex justify-content-between align-items-center">
+    <h1 class="display-5 mb-0"><i class="fas fa-chart-line me-2"></i>即時課程統計儀表板</h1>
+    <div id="digital-clock" class="fs-4 text-secondary fw-light"></div>
+</header>
+
+        <div class="row mb-4">
+            <div class="col-md-6 mb-3">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <h5 class="card-title text-primary">課程完成率</h5>
+                                <p class="card-value" id="percentage-value">--%</p>
+                            </div>
+                            <i class="fas fa-check-circle card-icon"></i>
+                        </div>
+                        <div class="progress mt-auto" style="height: 25px;">
+                            <div id="progress-bar" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6 mb-3">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-body d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="card-title text-danger">未上課人數</h5>
+                            <p class="card-value" id="unattended-count">--</p>
+                        </div>
+                        <i class="fas fa-users-slash card-icon"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-list-ul me-2"></i>未上課人員名單</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th scope="col">#</th>
+                                <th scope="col">姓名</th>
+                                <th scope="col">所屬駐站</th>
+                                <th scope="col">駐站管理員</th>
+                            </tr>
+                        </thead>
+                        <tbody id="unattended-list-body">
+                            <tr>
+                                <td colspan="4" class="text-center py-5">
+                                    <div class="spinner-border text-primary" role="status">
+                                      <span class="visually-hidden">Loading...</span>
+                                    </div>
+                                    <p class="mt-2">正在載入數據...</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <footer class="text-center text-muted pt-4">
+            <p>數據每 5 秒自動更新</p>
+        </footer>
+    </div>
+
+    <script>
+      /**
+       * 更新儀表板數據的函式
+       */
+      function updateDashboard() {
+        google.script.run
+          .withSuccessHandler(updateUI)
+          .withFailureHandler(showError)
+          .getDashboardData();
+      }
+
+      /**
+       * 成功獲取數據後，更新介面 (UI)
+       * @param {object} data - 從後端傳來的數據物件
+       */
+      function updateUI(data) {
+        if (data.error) {
+            showError({ message: data.error });
+            return;
+        }
+
+        // 1. 更新完成率
+        const percentageValue = parseFloat(data.percentage) || 0;
+        document.getElementById('percentage-value').textContent = data.percentage;
+        const progressBar = document.getElementById('progress-bar');
+        progressBar.style.width = data.percentage;
+        progressBar.setAttribute('aria-valuenow', percentageValue);
+        progressBar.textContent = data.percentage;
+
+        // 2. 更新未上課人數
+        document.getElementById('unattended-count').textContent = data.unattendedCount;
+
+        // 3. 更新未上課人員表格
+        const tableBody = document.getElementById('unattended-list-body');
+        tableBody.innerHTML = ''; // 清空舊資料
+
+        if (data.unattendedList.length === 0) {
+          const row = `<tr><td colspan="4" class="text-center text-success py-4"><i class="fas fa-party-horn me-2"></i>太棒了！所有人員皆已完成課程！</td></tr>`;
+          tableBody.innerHTML = row;
+        } else {
+          data.unattendedList.forEach((person, index) => {
+            const row = `<tr>
+                           <th scope="row">${index + 1}</th>
+                           <td>${person.name}</td>
+                           <td>${person.station}</td>
+                           <td>${person.manager}</td>
+                         </tr>`;
+            tableBody.innerHTML += row;
+          });
+        }
+      }
+
+      /**
+       * 顯示錯誤訊息
+       */
+      function showError(error) {
+        const tableBody = document.getElementById('unattended-list-body');
+        const row = `<tr><td colspan="4" class="text-center text-danger py-4">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        數據載入失敗: ${error.message}
+                     </td></tr>`;
+        tableBody.innerHTML = row;
+      }
+
+      // --- 在這裡加入新的時鐘程式碼 ---
+
+      /**
+       * 更新數字時鐘的函式
+       */
+      function updateClock() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, '0'); // 月份是 0-11，所以要 +1
+        const day = String(now.getDate()).padStart(2, '0');
+        const hours = String(now.getHours()).padStart(2, '0');
+        const minutes = String(now.getMinutes()).padStart(2, '0');
+        const seconds = String(now.getSeconds()).padStart(2, '0');
+
+        const formattedTime = `${year}/${month}/${day} ${hours}:${minutes}:${seconds}`;
+        
+        // 只有在元素存在時才更新
+        const clockElement = document.getElementById('digital-clock');
+        if (clockElement) {
+          clockElement.textContent = formattedTime;
+        }
+      }
+
+      // 頁面載入後，除了更新儀表板，也立即啟動時鐘
+      document.addEventListener('DOMContentLoaded', () => {
+        updateDashboard(); // 原有的函式
+        updateClock();     // 立即顯示時鐘，避免延遲一秒
+        setInterval(updateClock, 1000); // 每秒更新一次時鐘
+      });
+
+      // 設定計時器，每 5 秒自動更新一次 (5000 毫秒)
+      setInterval(updateDashboard, 5000);
+    </script>
+</body>
+</html>
